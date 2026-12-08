@@ -1,0 +1,47 @@
+name: Update README TODO List
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out dev
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          token: ${{ github.token }}
+
+      - name: Diagnose TODO parsing
+        run: |
+          cat > /tmp/diagnose.py <<'PY'
+          import re
+          from pathlib import Path
+
+          lines = Path("README.md").read_text().splitlines()
+          key_pattern = re.compile(r"^- \[ \] \*\*(.*?)\*\* - (.*)$")
+
+          raw_entries = [
+              (number, line)
+              for number, line in enumerate(lines, 1)
+              if line.lstrip().startswith("- [ ]")
+          ]
+          regex_entries = [line for _, line in raw_entries if key_pattern.match(line)]
+
+          print(f"raw entries: {len(raw_entries)}")
+          print(f"regex entries: {len(regex_entries)}")
+          print("nonmatching raw entries:")
+          for number, line in raw_entries:
+              if not key_pattern.match(line):
+                  print(number, repr(line))
+
+          print("headings:")
+          for number, line in enumerate(lines, 1):
+              if line.startswith("#"):
+                  print(number, repr(line))
+          PY
+          python3 /tmp/diagnose.py
