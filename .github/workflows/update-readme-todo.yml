@@ -7,7 +7,7 @@ permissions:
   contents: write
 
 jobs:
-  update-readme:
+  diagnose:
     runs-on: ubuntu-latest
     steps:
       - name: Check out dev
@@ -16,84 +16,32 @@ jobs:
           ref: dev
           token: ${{ github.token }}
 
-      - name: Update TODO entries
+      - name: Diagnose TODO parsing
         run: |
-          python3 - <<'PY'
+          cat > /tmp/diagnose.py <<'PY'
           import re
           from pathlib import Path
 
-          readme = Path("README.md")
-          lines = readme.read_text().splitlines()
-
+          lines = Path("README.md").read_text().splitlines()
           key_pattern = re.compile(r"^- \[ \] \*\*(.*?)\*\* - (.*)$")
 
-          removed_keys = {
-              "luffy/deepscaler/utils.py:45",
-              "luffy/deepscaler/utils.py:46",
-              "luffy/deepscaler/utils.py:47",
-              "luffy/deepscaler/utils.py:48",
-              "luffy/deepscaler/utils.py:49",
-              "luffy/verl/verl/protocol.py:114",
-              "luffy/verl/verl/protocol.py:115",
-              "luffy/verl/verl/protocol.py:116",
-              "luffy/verl/verl/protocol.py:131",
-              "luffy/verl/verl/protocol.py:132",
-              "luffy/verl/verl/protocol.py:134",
-          }
+          raw_entries = [
+              (number, line)
+              for number, line in enumerate(lines, 1)
+              if line.lstrip().startswith("- [ ]")
+          ]
+          regex_entries = [line for _, line in raw_entries if key_pattern.match(line)]
 
-          renamed_keys = {
-              "luffy/deepscaler/utils.py:50": "luffy/deepscaler/utils.py:45",
-              "luffy/deepscaler/utils.py:51": "luffy/deepscaler/utils.py:46",
-              "luffy/deepscaler/utils.py:52": "luffy/deepscaler/utils.py:47",
-              "luffy/deepscaler/utils.py:88": "luffy/deepscaler/utils.py:107",
-              "luffy/deepscaler/utils.py:89": "luffy/deepscaler/utils.py:108",
-              "luffy/deepscaler/utils.py:90": "luffy/deepscaler/utils.py:109",
-              "luffy/deepscaler/utils.py:91": "luffy/deepscaler/utils.py:110",
-              "luffy/deepscaler/utils.py:92": "luffy/deepscaler/utils.py:111",
-              "luffy/deepscaler/utils.py:93": "luffy/deepscaler/utils.py:112",
-              "luffy/deepscaler/utils.py:94": "luffy/deepscaler/utils.py:113",
-              "luffy/deepscaler/utils.py:95": "luffy/deepscaler/utils.py:114",
-              "luffy/verl/verl/protocol.py:117": "luffy/verl/verl/protocol.py:114",
-              "luffy/verl/verl/protocol.py:118": "luffy/verl/verl/protocol.py:115",
-              "luffy/verl/verl/protocol.py:133": "luffy/verl/verl/protocol.py:136",
-              "luffy/verl/verl/protocol.py:135": "luffy/verl/verl/protocol.py:137",
-              "luffy/verl/verl/protocol.py:156": "luffy/verl/verl/protocol.py:169",
-              "luffy/verl/verl/protocol.py:252": "luffy/verl/verl/protocol.py:265",
-              "luffy/verl/verl/protocol.py:338": "luffy/verl/verl/protocol.py:351",
-          }
+          print(f"raw entries: {len(raw_entries)}")
+          print(f"regex entries: {len(regex_entries)}")
+          print("nonmatching raw entries:")
+          for number, line in raw_entries:
+              if not key_pattern.match(line):
+                  print(number, repr(line))
 
-          updated_lines = []
-          todo_count = 0
-          for line in lines:
-              match = key_pattern.match(line)
-              if match:
-                  key, description = match.groups()
-                  if key in removed_keys:
-                      continue
-                  if key in renamed_keys:
-                      new_key = renamed_keys[key]
-                      line = f"- [ ] **{new_key}** - {description}"
-                  todo_count += 1
-              updated_lines.append(line)
-
-          assert todo_count == 240, f"Expected 240 TODO entries, found {todo_count}"
-          assert "### 📝 Complete TODO List" in updated_lines
-
-          entries = []
-          for line in updated_lines:
-              match = key_pattern.match(line)
-              if match:
-                  key = match.group(1)
-                  path, line_number = key.rsplit(":", 1)
-                  entries.append((path, int(line_number)))
-
-          assert entries == sorted(entries), "TODO entries are not in the required order"
-
-          readme.write_text("\n".join(updated_lines) + "\n")
-      - name: Commit and push README
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add README.md
-          git commit -m "docs: Update complete TODO list after dev implementation"
-          git push origin HEAD:dev
+          print("headings:")
+          for number, line in enumerate(lines, 1):
+              if line.startswith("#"):
+                  print(number, repr(line))
+          PY
+          python3 /tmp/diagnose.py
